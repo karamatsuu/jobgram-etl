@@ -1,0 +1,2 @@
+# Python 3.10+ standart kutubxonasi yetarli.
+# Bazaga yuklash uchun PostgreSQL 14+ va psql klienti alohida o‘rnatiladi.
