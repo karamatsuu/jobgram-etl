@@ -1,0 +1,40 @@
+name: Jobgram ETL
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgresql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Python tests
+        run: python3 -m unittest -v
+      - name: Prepare a temporary database
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createuser "$USER"
+          sudo -u postgres createdb -O "$USER" jobgram_test
+      - name: Load twice and compare all rows
+        env:
+          PGDATABASE: jobgram_test
+        run: |
+          set -euo pipefail
+          for pass in 1 2; do
+            python3 etl.py
+            for table in $(psql -XAtc "SELECT tablename FROM pg_tables WHERE schemaname='jobgram' ORDER BY tablename"); do
+              psql -XAt -v ON_ERROR_STOP=1 -c "COPY (SELECT * FROM jobgram.$table ORDER BY 1, 2) TO STDOUT" | sha256sum
+            done > "$RUNNER_TEMP/load-$pass.txt"
+          done
+          diff "$RUNNER_TEMP/load-1.txt" "$RUNNER_TEMP/load-2.txt"
+      - name: Business analysis
+        env:
+          PGDATABASE: jobgram_test
+        run: psql -X -v ON_ERROR_STOP=1 -P pager=off -f analysis.sql
